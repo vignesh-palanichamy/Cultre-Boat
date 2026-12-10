@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 68" width="80" height="80" aria-hidden="true" class="ship-logo">
+  <rect width="80" height="68" rx="13" fill="#10252b"/>
+  <g class="ship-roll">
+    <path d="M40 43V8M22 43V20M56 42V16" fill="none" stroke="#d5b184" stroke-width="1.8"/>
+    <path d="M40 7q7 3 14 0l-5 5-9-1Z" fill="#fd9156"/>
+    <g class="ship-canvas" fill="#f5dfb8">
+      <path d="M30 13q8 2 17 0-3 6 1 10-10-2-20 1 4-6 2-11Z"/>
+      <path d="M29 26q10-2 20 0-3 7 2 12-13-3-26 1 5-7 4-13Z"/>
+      <path d="M15 23q6 1 11 0-3 7-1 12l-13 2q5-8 3-14Z"/>
+      <path d="m54 19 11 15-12 2q3-8 1-17Z"/>
+    </g>
+    <path d="m9 38 12 4 36-2 15-8-9 13-10 6H24q-9-3-15-13Z" fill="#dfa86e"/>
+    <path d="m21 44 36-1-5 2-26 2Z" fill="#10252b"/>
+  </g>
+  <svg x="8" y="51" width="64" height="12" viewBox="0 0 64 12">
+    <path class="ship-wake" d="M-16 5q4-4 8 0t8 0t8 0t8 0t8 0t8 0t8 0t8 0t8 0t8 0t8 0t8 0" fill="none" stroke="#8dd7c9" stroke-width="2.5"/>
+  </svg>
+</svg>
