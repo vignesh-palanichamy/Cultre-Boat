@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import Link from "next/link";
-import { campaigns } from "./campaigns";
+import { homeCampaigns as campaigns } from "./campaigns";
 import SiteHeader from "./site-header";
 
 export default function CampaignHomepage() {
@@ -78,7 +78,7 @@ export default function CampaignHomepage() {
           card.style.setProperty('--frame-drift', `${distance * width * -.065}px`);
         });
       }
-      const viewerPosition = offset + trackWidth * .46;
+      const viewerPosition = offset + trackWidth * (trackWidth <= 700 ? .62 : .46);
       const probe = wrap(viewerPosition, period);
       const index = offsets.findLastIndex(start => start <= probe);
       const slide = index + (viewerPosition >= period ? cards.length : 0);
@@ -124,6 +124,8 @@ export default function CampaignHomepage() {
       } else if (!frame) frame = requestAnimationFrame(tick);
     }
     let trackWidth;
+    // Where a chosen card settles: right of the caption, as on desktop.
+    const galleryLead = () => trackWidth * (trackWidth <= 700 ? .5 : .38);
     function measure() {
       trackWidth = track.clientWidth;
       offsets = cards.map(card => card.offsetLeft - cards[0].offsetLeft);
@@ -138,7 +140,7 @@ export default function CampaignHomepage() {
       if (!period) return;
       lastWheelTime = undefined;
       const cycle = Math.floor(destination/period);
-      const lead = trackWidth <= 700 ? 0 : trackWidth * .38;
+      const lead = galleryLead();
       const candidates = [cycle-1,cycle,cycle+1].flatMap(round => offsets.map(offset => round*period+offset-lead));
       const next = direction>0
         ? candidates.find(value => value>destination+2)
@@ -199,6 +201,16 @@ export default function CampaignHomepage() {
     const viewerImage = viewer.querySelector('.project-image');
     const viewerTitle = viewer.querySelector('h2');
     const viewerFilm = viewer.querySelector('.project-film');
+    const viewerStory = viewer.querySelector('.lookbook-story');
+    const viewerEntry = viewer.querySelector('.project-entry');
+    const viewerPlate = viewer.querySelector('.project-plate');
+    const viewerNumeral = viewer.querySelector('.lookbook-numeral');
+    const viewerFigure = viewer.querySelector('.lookbook-figure');
+    const viewerInfo = Array.from(viewer.querySelectorAll('.lookbook-info > *'));
+    const viewerThumbs = Array.from(viewer.querySelectorAll('.lookbook-thumbs button'));
+    const pad = (value) => String(value).padStart(2, '0');
+    const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let viewerIndex = 0;
     let returnFocus;
     let suppressClickUntil = 0;
     let pointerStartX = 0;
@@ -209,19 +221,61 @@ export default function CampaignHomepage() {
     track.addEventListener('pointerup', event => {
       if (Math.abs(event.clientX - pointerStartX) > 8) suppressClickUntil = performance.now() + 250;
     }, { signal });
-    function openProject(index, trigger) {
+    function fillEntry(index) {
       const image = cards[index].querySelector('img');
-      destination = position;
-      lastWheelTime = undefined;
+      viewerIndex = index;
       viewerTitle.textContent = campaigns[index].title;
-      viewerImage.src = image.src;
+      viewerStory.textContent = campaigns[index].story;
+      viewerEntry.textContent = pad(index + 1);
+      viewerPlate.textContent = pad(index + 1);
+      viewerNumeral.textContent = pad(index + 1);
+      viewerImage.src = image.currentSrc || image.src;
       viewerImage.alt = image.alt;
       const film = campaigns[index].film ?? campaigns[index].video;
       viewerFilm.hidden = !film;
       if (film) viewerFilm.href = film;
+      viewerThumbs.forEach((thumb, number) => {
+        const current = number === index;
+        thumb.toggleAttribute('aria-current', current);
+        if (current) thumb.scrollIntoView({ block: 'nearest', inline: 'center', behavior: stillMotion() ? 'instant' : 'smooth' });
+      });
+    }
+    // Each look arrives like a runway cut: the photograph wipes up into frame and the copy follows.
+    function revealLook(direction = 1) {
+      if (stillMotion()) return;
+      const ease = 'cubic-bezier(.77,0,.18,1)';
+      viewerFigure.animate(
+        [{ clipPath: direction > 0 ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+        { duration: 900, easing: ease });
+      viewerImage.animate([{ scale: 1.15 }, { scale: 1 }], { duration: 1400, easing: 'cubic-bezier(.16,1,.3,1)' });
+      viewerNumeral.animate([{ opacity: 0, translate: `0 ${direction * 3}rem` }, { opacity: 1, translate: '0 0' }], { duration: 1000, easing: 'cubic-bezier(.16,1,.3,1)' });
+      viewerInfo.forEach((item, number) => item.animate(
+        [{ opacity: 0, translate: '0 1.4rem' }, { opacity: 1, translate: '0 0' }],
+        { duration: 700, delay: 250 + number * 70, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
+    }
+    function openProject(index, trigger) {
+      destination = position;
+      lastWheelTime = undefined;
+      fillEntry(index);
       returnFocus = trigger;
       viewer.showModal();
+      revealLook(1);
     }
+    function showLook(index, direction) {
+      if (index === viewerIndex) return;
+      fillEntry((index + campaigns.length) % campaigns.length);
+      revealLook(direction);
+    }
+    const stepLook = (direction) => showLook(viewerIndex + direction, direction);
+    viewer.querySelector('.lookbook-prev').addEventListener('click', () => stepLook(-1), { signal });
+    viewer.querySelector('.lookbook-next').addEventListener('click', () => stepLook(1), { signal });
+    viewerThumbs.forEach((thumb, number) => thumb.addEventListener('click', () => showLook(number, number > viewerIndex ? 1 : -1), { signal }));
+    viewer.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight') { event.preventDefault(); stepLook(1); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); stepLook(-1); }
+    }, { signal });
+    // Clicking outside the lookbook closes it.
+    viewer.addEventListener('click', (event) => { if (event.target === viewer) viewer.close(); }, { signal });
     Array.from(strip.children).forEach((card, index) => {
       const project = index % cards.length;
       if (index < cards.length) {
@@ -246,31 +300,40 @@ export default function CampaignHomepage() {
     }, { signal });
     viewer.addEventListener('close', () => returnFocus?.focus({preventScroll:true}), { signal });
 
-    const autoplay = page.querySelector('#autoplay');
     const galleryWindow = page.querySelector('.gallery-window');
     let autoFrame = 0;
     let lastAutoFrame;
     let autoSpeed = 0;
+    let hovering = false;
+    let resumeTimer = 0;
     function drawAuto(now) {
       if (!playing) return;
       const elapsed = lastAutoFrame === undefined ? 0 : Math.min(50, now - lastAutoFrame);
       lastAutoFrame = now;
       if (period) {
-        const cruiseSpeed = Math.max(16, track.clientWidth * .027);
-        autoSpeed += (cruiseSpeed - autoSpeed) * (1 - Math.exp(-elapsed / 650));
+        // Ease to a halt while the mouse rests over the gallery, then glide on when it leaves.
+        const cruiseSpeed = hovering ? 0 : Math.max(16, track.clientWidth * .027);
+        autoSpeed += (cruiseSpeed - autoSpeed) * (1 - Math.exp(-elapsed / (hovering ? 220 : 650)));
+        if (hovering && autoSpeed < .5) autoSpeed = 0;
         position = destination = wrap(position + autoSpeed * elapsed / 1000, period);
         paint();
       }
       autoFrame = requestAnimationFrame(drawAuto);
     }
-    function stopAuto() {
+    // The gallery always plays: any interaction only pauses it, and it picks up again on its own.
+    function scheduleResume(delay = 2600) {
+      clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        if (drag || viewer.open || frame) scheduleResume(800);
+        else startAuto();
+      }, delay);
+    }
+    function pauseAuto() {
       playing = false;
       setActiveVideo(undefined);
       if (autoFrame) cancelAnimationFrame(autoFrame);
       autoFrame = 0;
-      autoplay.textContent = 'Play motion';
-      autoplay.setAttribute('aria-pressed','false');
-      galleryWindow.setAttribute('data-paused','');
+      scheduleResume();
     }
     function startAuto() {
       if (playing || reducedMotion.matches) return;
@@ -281,35 +344,33 @@ export default function CampaignHomepage() {
       lastAutoFrame = undefined;
       autoSpeed = 0;
       playing = true;
-      autoplay.textContent = 'Pause motion';
-      autoplay.setAttribute('aria-pressed','true');
-      galleryWindow.removeAttribute('data-paused');
       autoFrame = requestAnimationFrame(drawAuto);
     }
-    autoplay.addEventListener('click', () => playing ? stopAuto() : startAuto(), { signal });
     document.addEventListener('visibilitychange', paint, { signal });
-    track.addEventListener('wheel', event => { if (!event.ctrlKey) stopAuto(); }, {capture:true,passive:true,signal});
-    track.addEventListener('pointerdown', stopAuto, {capture:true,signal});
+    track.addEventListener('wheel', event => { if (!event.ctrlKey) pauseAuto(); }, {capture:true,passive:true,signal});
+    galleryWindow.addEventListener('pointerdown', pauseAuto, {capture:true,signal});
+    galleryWindow.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') hovering = true; }, {signal});
+    galleryWindow.addEventListener('pointerleave', () => { hovering = false; }, {signal});
     track.addEventListener('keydown', event => {
-      if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) stopAuto();
+      if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) pauseAuto();
     }, {capture:true,signal});
-    for (const selector of ['#prev','#next']) page.querySelector(selector).addEventListener('click',stopAuto,{capture:true,signal});
+    for (const selector of ['#prev','#next']) page.querySelector(selector).addEventListener('click',pauseAuto,{capture:true,signal});
+    viewer.addEventListener('close', () => scheduleResume(1200), { signal });
     campaignButtons.forEach((button, index) => {
       button.addEventListener('click', () => {
-        stopAuto();
+        pauseAuto();
         lastWheelTime = undefined;
-        const lead = trackWidth <= 700 ? 0 : trackWidth * .38;
+        const lead = galleryLead();
         const target = offsets[index] - lead;
         const cycle = Math.round((position - target) / period);
         moveTo(target + cycle * period);
       }, { signal });
     });
     function syncMotionPreference() {
-      autoplay.hidden = reducedMotion.matches;
-      if (reducedMotion.matches) stopAuto();
+      if (reducedMotion.matches) { pauseAuto(); clearTimeout(resumeTimer); }
+      else startAuto();
     }
     reducedMotion.addEventListener('change', syncMotionPreference, { signal });
-    syncMotionPreference();
     startAuto();
 
     return () => {
@@ -317,6 +378,7 @@ export default function CampaignHomepage() {
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
       cancelAnimationFrame(autoFrame);
+      clearTimeout(resumeTimer);
       captionAnimation?.cancel();
       setActiveVideo(undefined);
       videos.filter(Boolean).forEach(video => {
@@ -363,11 +425,11 @@ export default function CampaignHomepage() {
       </div>
       <p id="gallery-help" className="visually-hidden">Scroll or drag across the gallery. Select a campaign to see it larger. Use the arrow keys to browse.</p>
       <div className="gallery-bar">
-        <Link className="explore-link" href="/">
-          Explore chapters <span aria-hidden="true">↗</span>
+        <Link className="explore-link" href="/explore">
+          <span className="explore-link-label" data-text="Explore chapters"><span>Explore chapters</span></span>
+          <span className="explore-link-arrow" aria-hidden="true"><b>↗</b><b>↗</b></span>
         </Link>
         <div className="gallery-controls">
-          <button type="button" id="autoplay" aria-pressed="true">Pause motion</button>
           <button type="button" id="prev" aria-label="Previous campaign"><span aria-hidden="true">←</span></button>
           <button type="button" id="next" aria-label="Next campaign"><span aria-hidden="true">→</span></button>
         </div>
@@ -375,13 +437,38 @@ export default function CampaignHomepage() {
       </div>
       </section>
       </main>
-      <dialog className="project-view" aria-labelledby="project-view-title">
-        <div className="project-heading">
-          <h2 id="project-view-title"></h2>
-          <a className="project-film" target="_blank" rel="noreferrer" hidden>Watch film ↗</a>
-          <form method="dialog"><button type="submit">Close</button></form>
+      <dialog className="project-view lookbook" aria-labelledby="project-view-title" aria-describedby="project-view-story">
+        <header className="lookbook-top">
+          <span className="lookbook-brand">Cultre Boat <em>Lookbook</em></span>
+          <span className="lookbook-count"><span className="project-entry">01</span> / {String(campaigns.length).padStart(2, "0")}</span>
+          <form method="dialog"><button type="submit" className="lookbook-close">Close <span aria-hidden="true">×</span></button></form>
+        </header>
+        <div className="lookbook-stage">
+          <span className="lookbook-numeral" aria-hidden="true">01</span>
+          <figure className="lookbook-figure"><img className="project-image" alt="" /></figure>
+          <div className="lookbook-info">
+            <span className="lookbook-look">Look <span className="project-plate">01</span> · Selected work</span>
+            <h2 id="project-view-title" className="lookbook-title"></h2>
+            <p id="project-view-story" className="lookbook-story"></p>
+            <dl className="lookbook-credits">
+              <div><dt>Studio</dt><dd>Cultre Boat</dd></div>
+              <div><dt>Discipline</dt><dd>Fashion photography</dd></div>
+              <div><dt>Based in</dt><dd>New Delhi</dd></div>
+            </dl>
+            <a className="project-film lookbook-film" target="_blank" rel="noreferrer" hidden>Watch the film ↗</a>
+            <div className="lookbook-nav">
+              <button type="button" className="lookbook-prev" aria-label="Previous look"><span aria-hidden="true">←</span></button>
+              <button type="button" className="lookbook-next" aria-label="Next look"><span aria-hidden="true">→</span></button>
+            </div>
+          </div>
         </div>
-        <img className="project-image" alt="" />
+        <div className="lookbook-thumbs" aria-label="All looks">
+          {campaigns.map(({ slug, title, poster }, index) => (
+            <button type="button" key={slug} aria-label={`Look ${index + 1}: ${title}`}>
+              <img src={poster} alt="" loading="lazy" />
+            </button>
+          ))}
+        </div>
       </dialog>
     </div>
   );

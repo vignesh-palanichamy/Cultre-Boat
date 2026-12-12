@@ -1,10 +1,6 @@
-import CampaignHomepage from "../campaign-homepage";
+import { permanentRedirect } from "next/navigation";
 
-export const metadata = {
-  title: "Selected Work | Cultre Boat",
-  description: "Cultre Boat's campaign photography and films in a moving gallery.",
-};
-
+// The selected work gallery is now the home page; keep old /work links working.
 export default function WorkPage() {
-  return <CampaignHomepage />;
+  permanentRedirect("/");
 }

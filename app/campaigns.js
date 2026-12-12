@@ -31,3 +31,15 @@ export const campaigns = [
     story: "A close-up of red fabric and metallic embroidery.",
   },
 ];
+
+// Homepage carousel: high-resolution photographs from the studio's shoots (files in /public/shoots).
+export const homeCampaigns = [
+  ["peach-lehenga-twirl", "Peach & Gold Lehenga", "Woman twirling in a peach and gold lehenga", "A peach and gold lehenga caught mid-turn."],
+  ["embellished-lehenga-duo", "Embellished Pairs", "Two models in embellished lehenga sets", "Two embroidered sets in sage and bronze, framed by palm shadows."],
+  ["scalloped-lehenga-haveli", "Haveli Festive Edit", "Couple in festive wear inside a rose-pink haveli", "Scalloped silk in every festive colour, scattered with rose petals."],
+  ["tissue-drape-couture", "Tissue Drape Couture", "Model in a gold tissue drape and crystal-embellished bustier", "Gold tissue, crystal beading and hand chains in classical light."],
+  ["chartreuse-tulle-gown", "Tulle in the Bamboo", "Model in a chartreuse tulle gown beside a four-poster bed", "Tiered chartreuse tulle beside a four-poster bed in a bamboo grove."],
+  ["velvet-gown-appliques", "Velvet & Gold", "Model in a black velvet gown with gold appliqués on patterned tiles", "Black velvet and metal blossoms on painted cement tiles."],
+  ["red-sequin-lehenga", "Red Sequins", "Model in a red sequinned lehenga in a painted hall", "Red sequins and a sheer dupatta in a painted hall."],
+  ["printed-shirts-skate", "Printed Shirts", "Two men in printed shirts, one holding a skateboard", "Graphic prints and a skateboard at the quarry's edge."],
+].map(([slug, title, alt, story]) => ({ slug, title, alt, story, poster: `/shoots/${slug}.webp` }));

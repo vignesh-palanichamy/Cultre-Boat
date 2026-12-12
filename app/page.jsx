@@ -1,11 +1,10 @@
-import ChapterExplorer from "./explore/chapter-explorer";
-import "./explore/explore.css";
+import CampaignHomepage from "./campaign-homepage";
 
 export const metadata = {
-  title: "Cultre Boat | Design, PR, and Social",
-  description: "Explore Cultre Boat's work in design, PR, and social media.",
+  title: "Cultre Boat | Selected Work",
+  description: "Cultre Boat's campaign photography and films in a moving gallery.",
 };
 
 export default function HomePage() {
-  return <ChapterExplorer indexHref="/" showFooter={false} />;
+  return <CampaignHomepage />;
 }
