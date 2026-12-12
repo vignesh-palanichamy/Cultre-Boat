@@ -44,5 +44,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# local Claude settings
-.claude/settings.local.json
+# AI assistant / agent files
+AGENTS.md
+CLAUDE.md
+.claude/
+.codex/
+.cursor/
