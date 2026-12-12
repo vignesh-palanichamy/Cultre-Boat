@@ -103,6 +103,7 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
   const [selected, setSelected] = useState(-1);
   const [readingChapter, setReadingChapter] = useState(null);
   const swipeStart = useRef(null);
+  const [railIndex, setRailIndex] = useState(0);
   const heading = useRef(null);
   const storyPanel = useRef(null);
   const filmProgress = useRef(null);
@@ -284,6 +285,37 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
     animating.current = false;
     measureTiles();
     heading.current?.focus({ preventScroll: true });
+  }
+
+  // Phones: the chapters sit in a swipeable row. Track which one is centred for the pager,
+  // and nudge the row once on arrival so the cards waiting at the side are noticed.
+  useEffect(() => {
+    const row = rail.current;
+    if (chapter || !row) return;
+    const centred = () => {
+      const middle = row.scrollLeft + row.clientWidth / 2;
+      const tiles = railTiles();
+      let best = 0;
+      tiles.forEach((tile, i) => {
+        if (Math.abs(tile.offsetLeft + tile.offsetWidth / 2 - middle) < Math.abs(tiles[best].offsetLeft + tiles[best].offsetWidth / 2 - middle)) best = i;
+      });
+      setRailIndex(best);
+    };
+    row.addEventListener("scroll", centred, { passive: true });
+    // The row snaps, so scrolling it a little would snap straight back: slide the cards instead.
+    const swipeable = row.scrollWidth > row.clientWidth + 4;
+    const nudges = swipeable && row.scrollLeft < 4 && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? railTiles().map((tile) => tile.animate(
+        [{ translate: "0 0" }, { translate: `${-row.clientWidth * .2}px 0`, offset: .45 }, { translate: "0 0" }],
+        { duration: 1300, delay: 1200, easing: "cubic-bezier(.65, 0, .35, 1)" }))
+      : [];
+    const stopNudge = () => nudges.forEach((animation) => animation.cancel());
+    row.addEventListener("pointerdown", stopNudge, { once: true });
+    return () => { stopNudge(); row.removeEventListener("scroll", centred); row.removeEventListener("pointerdown", stopNudge); };
+  }, [chapter]);
+
+  function showRailTile(index) {
+    railTiles()[index]?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest", inline: "center" });
   }
 
   useEffect(() => {
@@ -620,6 +652,7 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
                 ))}
               </div>
               <p className="film-hint" aria-hidden="true">Scroll to play</p>
+              <a className="film-exit" href={indexHref} onClick={collapse}><span aria-hidden="true">←</span> Exit chapter</a>
             </div>
             </div>
           </div>
@@ -642,6 +675,15 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
               ))}
             </nav>
             <p className="chapter-hint" aria-hidden="true"><span>← →</span> Move · Click to expand</p>
+            <div className="chapter-pager">
+              {chapters.map((item, index) => (
+                <button type="button" key={item.id} aria-label={`Show chapter ${chapterNumber(index)}: ${item.title}`}
+                  aria-current={railIndex === index ? "true" : undefined} onClick={() => showRailTile(index)}>
+                  <i aria-hidden="true">{item.mark}</i>{item.title !== item.mark && <span>{item.title}</span>}
+                </button>
+              ))}
+              <span className="chapter-pager-hint" aria-hidden="true">Swipe <b>→</b></span>
+            </div>
           </div>
         )}
       </main>

@@ -83,7 +83,6 @@
   .explore-page:not(:has(.explore-footer)) .explore-intro {
     padding-block: .75rem;
   }
-  .studio-intro-copy p { margin-block: .4rem 0; }
 }
 
 /* ---- Chapter overview: one oversized letter per chapter card ---- */
@@ -287,7 +286,7 @@
 
 @media (max-width: 767px) {
   .chapter-rail { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .chapter-tile { flex: 0 0 82vw; min-height: 62svh; scroll-snap-align: center; }
+  .chapter-tile { flex: 0 0 76vw; min-height: 60svh; scroll-snap-align: center; }
   .ov-stage { --bar-h: 3rem; }
   .ov-glyph {
     --fs: min(calc(var(--stage-h, 100svh) * .46), calc(var(--stage-w, 100vw) * .8 / var(--w)));
@@ -449,6 +448,28 @@
 .film-tick[data-edge="end"]:hover .film-tick-card { translate: .6rem 0; }
 .film.has-started .film-hint { opacity: 0; }
 .film-hint { transition: opacity .5s ease; }
+/* Exit sits opposite the "scroll to play" hint, styled like the cover's exit pill. */
+.film-exit {
+  position: absolute;
+  z-index: 3;
+  left: var(--gutter);
+  bottom: 2.1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  padding: .5em 1.15em .5em .85em;
+  border-radius: 99px;
+  background: var(--ov-accent);
+  color: #000;
+  font-size: .95rem;
+  text-decoration: none;
+  opacity: 0;
+  translate: 0 .6rem;
+  transition: opacity .5s ease .6s, translate .6s var(--ov-reveal) .6s, background-color .2s ease;
+}
+.film.is-playing .film-exit { opacity: 1; translate: 0 0; }
+.film-exit:hover { background: #fff; }
+.film-exit:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .film-hint { position: absolute; z-index: 2; right: var(--gutter); bottom: 2.3rem; margin: 0; color: color-mix(in srgb, var(--paper) 60%, transparent); font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; }
 
 /* Playing: scenes cut in as they reach the screen. */
@@ -487,6 +508,7 @@
   .film :is(.scene-frame > img, .scene-still > img, .scene-logos > *, .scene-end > a) { clip-path: inset(0 0 100% 0); }
   .film-hint { display: none; }
   .film-progress { bottom: .7rem; }
+  .film-exit { bottom: 1.4rem; font-size: .9rem; box-shadow: 0 .6rem 1.4rem -.6rem rgb(0 0 0 / .7); }
 }
 
 @media (max-width: 767px) {
@@ -497,3 +519,44 @@
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   .film :is(.scene-frame > img, .scene-still > img, .scene-logos > *, .scene-end > a) { clip-path: none; }
 }
+
+/* Phones: a chapter switcher under the swipeable cards, so the ones at the side are found. */
+.chapter-pager { display: none; }
+@media (max-width: 767px) {
+  .chapter-pager { display: flex; align-items: center; gap: .4rem; padding: .35rem var(--gutter) 1rem; }
+  .chapter-pager button {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 2.5rem;
+    padding: .3rem .8rem .3rem .45rem;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: transparent;
+    color: var(--muted);
+    font: 400 .95rem/1 var(--display);
+    letter-spacing: .05em;
+    transition: background-color .3s ease, color .3s ease, border-color .3s ease;
+  }
+  .chapter-pager i {
+    display: grid;
+    place-items: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding-inline: .3rem;
+    border-radius: 99px;
+    background: var(--gray);
+    color: var(--ink);
+    font: italic 400 1.05rem/1 var(--font-serif), serif;
+    transition: background-color .3s ease, color .3s ease;
+  }
+  /* Only the current chapter shows its name, so the row stays on one line. */
+  .chapter-pager button:not([aria-current]) span { display: none; }
+  .chapter-pager button:not([aria-current]) { padding-right: .45rem; }
+  .chapter-pager button[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+  .chapter-pager button[aria-current] i { background: var(--ov-accent); color: #000; }
+  .chapter-pager-hint { margin-left: auto; color: var(--muted); font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; white-space: nowrap; }
+  .chapter-pager-hint b { display: inline-block; font-weight: 400; animation: chapter-swipe 1.6s ease-in-out infinite; }
+}
+@keyframes chapter-swipe { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(.35rem); } }
+@media (prefers-reduced-motion: reduce) { .chapter-pager-hint b { animation: none; } }
