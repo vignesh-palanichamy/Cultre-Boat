@@ -1,4 +1,8 @@
+import { Instrument_Serif } from "next/font/google";
 import "./globals.css";
+import PageIntro from "./page-intro";
+
+const serif = Instrument_Serif({ weight: "400", style: ["normal", "italic"], subsets: ["latin"], variable: "--font-serif" });
 
 export const metadata = {
   title: "Cultre Boat — Selected Work",
@@ -7,8 +11,11 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className={serif.variable}>
+      <body>
+        {children}
+        <PageIntro />
+      </body>
     </html>
   );
 }
