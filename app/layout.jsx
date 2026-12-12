@@ -9,6 +9,11 @@ export const metadata = {
   description: "Selected work by Cultre Boat, a creative studio for brand strategy and digital creation in New Delhi.",
 };
 
+// Tints the phone browser's address bar to the site's paper colour.
+export const viewport = {
+  themeColor: "#F7ECE6",
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={serif.variable}>

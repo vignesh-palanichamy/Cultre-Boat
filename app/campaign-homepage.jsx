@@ -78,7 +78,7 @@ export default function CampaignHomepage() {
           card.style.setProperty('--frame-drift', `${distance * width * -.065}px`);
         });
       }
-      const viewerPosition = offset + trackWidth * (trackWidth <= 700 ? .62 : .46);
+      const viewerPosition = offset + trackWidth * (trackWidth <= 700 ? .3 : .46);
       const probe = wrap(viewerPosition, period);
       const index = offsets.findLastIndex(start => start <= probe);
       const slide = index + (viewerPosition >= period ? cards.length : 0);
@@ -124,8 +124,8 @@ export default function CampaignHomepage() {
       } else if (!frame) frame = requestAnimationFrame(tick);
     }
     let trackWidth;
-    // Where a chosen card settles: right of the caption, as on desktop.
-    const galleryLead = () => trackWidth * (trackWidth <= 700 ? .5 : .38);
+    // Where a chosen card settles: right of the caption on desktop, near the left edge on phones.
+    const galleryLead = () => trackWidth * (trackWidth <= 700 ? .04 : .38);
     function measure() {
       trackWidth = track.clientWidth;
       offsets = cards.map(card => card.offsetLeft - cards[0].offsetLeft);

@@ -525,29 +525,42 @@ body:has(.lookbook[open]) { overflow: hidden; }
 /* In the film the header floats over photographs: give it a dark scrim so it stays legible. */
 .explore-page:has(.film.is-playing) > .site-header { z-index: 30; background: rgb(5 5 5 / .88); backdrop-filter: blur(10px); }
 
-/* Phones keep the desktop composition: the featured card sits on the right, the previous
-   one dissolves into paper on the left, and the index and caption float over that haze. */
+/* Phones: the photographs fill the width, and the haze rises from the bottom instead of
+   the side, carrying the caption and the campaign numbers. */
 @media (max-width: 700px) {
   .stage { padding-top: clamp(.75rem, 2.5svh, 1.5rem); }
-  .track, .motion-strip { gap: 4cqw; }
-  .card { width: 46cqw; }
+  .track, .motion-strip { gap: 3cqw; }
+  .card { width: 76cqw; }
   .edge-smoke-left {
-    width: 52%;
-    background: linear-gradient(to right, color-mix(in srgb, var(--paper) 96%, transparent), color-mix(in srgb, var(--paper) 88%, transparent) 78%, transparent);
+    inset: auto 0 0;
+    width: 100%;
+    height: 52%;
+    background: linear-gradient(to top,
+      color-mix(in srgb, var(--paper) 97%, transparent) 0%,
+      color-mix(in srgb, var(--paper) 90%, transparent) 42%,
+      color-mix(in srgb, var(--paper) 55%, transparent) 72%,
+      transparent);
+    animation: none;
   }
-  .edge-smoke-right { width: 10%; }
+  .edge-smoke-right { display: none; }
   .featured {
-    left: .5rem;
-    width: calc(46% - .5rem);
-    gap: .55rem;
-    align-items: center;
+    top: auto;
+    bottom: clamp(.8rem, 2.5svh, 1.4rem);
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    transform: none;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: .8rem;
   }
-  .campaign-index { gap: .15rem; flex-shrink: 0; }
+  .campaign-index { display: flex; flex-wrap: nowrap; gap: .15rem; }
   .campaign-index button { min-width: 2rem; min-height: 2rem; padding: 0; font-size: .7rem; }
   .featured-caption { min-width: 0; }
   .featured-caption span { font-size: .56rem; letter-spacing: .16em; }
-  .featured-title { margin-top: .35rem; font-size: clamp(1.25rem, 6.4vw, 1.75rem); overflow-wrap: anywhere; }
-  .featured-story { margin-top: .45rem; font-size: clamp(.8rem, 3.6vw, .95rem); line-height: 1.3; }
+  .featured-title { margin-top: .35rem; font-size: clamp(1.7rem, 8vw, 2.3rem); }
+  .featured-story { max-width: 32ch; margin-top: .4rem; font-size: clamp(.88rem, 3.8vw, 1rem); line-height: 1.35; }
   .gallery-bar { padding: .55rem var(--gutter) .8rem; }
   #prev, #next { width: 2.6rem; min-height: 2.6rem; }
 }
