@@ -24,7 +24,7 @@ export default function SiteHeader({ backLink }) {
         <span className="site-wordmark-tagline">Brand strategy &amp; digital creation · New Delhi</span>
       </Link>
       <button className="site-menu-toggle" type="button" aria-haspopup="dialog" aria-controls={menuId} onClick={() => menu.current.showModal()}>
-        Menu <span aria-hidden="true" />
+        <span className="site-menu-label">Menu</span> <span className="site-menu-icon" aria-hidden="true" />
       </button>
       <dialog className="site-menu" ref={menu} id={menuId} aria-labelledby={titleId}>
         <div className="site-menu-heading">
