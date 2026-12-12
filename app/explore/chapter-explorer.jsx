@@ -13,7 +13,7 @@ const asset = (path) => `https://www.cultreboat.com${path}`;
 const socialCategories = ["Fashion", "Accessories", "Lifestyle", "Beauty", "Food", "Decor/Home", "Creators"];
 const chapters = [
   {
-    ...services[0], id: "design", mark: "D",
+    ...services[0], id: "design", mark: "D", cover: "/shoots/agave-spirit-still-life.webp",
     headline: "Decoding branding",
     intro: "Brand Identity Design · Tone Of Voice",
     narrative: "A brand’s identity starts with how it looks and speaks. Follow that language from campaign photography into print, layouts, and the details that hold it together.",
@@ -31,7 +31,7 @@ const chapters = [
     ],
   },
   {
-    ...services[1], id: "pr", mark: "PR",
+    ...services[1], id: "pr", mark: "PR", cover: "/shoots/peach-lehenga-twirl.webp",
     headline: "Decoding impact",
     intro: "Editorial Calendar · Collaborations",
     narrative: "Follow a campaign from its editorial calendar to the people who carry it into public view, including collaborators, stylists, and the media.",
@@ -46,7 +46,7 @@ const chapters = [
     ],
   },
   {
-    ...services[2], id: "social", mark: "S",
+    ...services[2], id: "social", mark: "S", cover: "/shoots/printed-shirts-skate.webp",
     headline: "Social portfolio",
     intro: "Fashion · Accessories · Lifestyle · Beauty · Food · Decor/Home · Creators",
     narrative: "Begin with Fashionably Pernia’s reel, then see how the studio tells different stories for fashion labels, beauty brands, restaurants, and creators.",
@@ -62,29 +62,276 @@ const chapters = [
   },
 ];
 
+// Width of each cover letter in em, so the full-screen cover can size it to fit the left columns.
+const glyphWidths = { D: .74, PR: 1.02, S: .58 };
+const OV_EASE = "cubic-bezier(.625,.05,0,1)";
+const OV_OPEN_MS = 900;
+const desktopMotion = () => matchMedia("(min-width: 768px) and (hover: hover) and (prefers-reduced-motion: no-preference)").matches;
+
 const chapterNumber = (index) => String(index + 1).padStart(2, "0");
-const imagePages = (images) => Array.from({ length: Math.ceil(images.length / 3) }, (_, index) => images.slice(index * 3, index * 3 + 3));
+
+// The full-screen chapter cover. The index cards hold this same stage at viewport size and scale it down,
+// so a card can grow into the cover without swapping its content.
+function CoverStage({ chapter, index, hero = false, headingRef, onRead }) {
+  const Box = hero ? "div" : "span";
+  const Title = hero ? "h1" : "span";
+  const Copy = hero ? "p" : "span";
+  return (
+    <Box className="ov-stage" style={{ "--w": glyphWidths[chapter.mark] ?? .7 }}>
+      <span className="ov-glyph" aria-hidden="true">{chapter.mark}</span>
+      <Box className="ov-meaning" aria-hidden={hero ? undefined : "true"}>
+        <span className="ov-kicker">{chapter.intro}</span>
+        <Title className="ov-title" id={hero ? "chapter-title" : undefined} tabIndex={hero ? -1 : undefined} ref={hero ? headingRef : undefined}>{chapter.title}</Title>
+        <Copy className="ov-desc">{chapter.description}</Copy>
+        {hero
+          ? <button type="button" className="ov-cta" onClick={onRead}><span>Read the chapter</span><span aria-hidden="true">→</span></button>
+          : <span className="ov-cta"><span>Read the chapter</span><span aria-hidden="true">→</span></span>}
+      </Box>
+      <span className="ov-bar" aria-hidden="true">
+        <span className="ov-divider" />
+        <span className="ov-index">({chapterNumber(index)})</span>
+        <span className="ov-name"><span>{chapter.title}</span></span>
+        <span className="ov-place">New Delhi</span>
+        <span className="ov-next">↗</span>
+      </span>
+    </Box>
+  );
+}
 const chapterFromLocation = () => chapters.findIndex(({ id }) => window.location.hash === `#${id}`);
 
 export default function ChapterExplorer({ indexHref = "/explore", showFooter = true }) {
   const [selected, setSelected] = useState(-1);
   const [readingChapter, setReadingChapter] = useState(null);
+  const swipeStart = useRef(null);
   const heading = useRef(null);
   const storyPanel = useRef(null);
-  const storyPosition = useRef(null);
-  const stopStoryWheel = useRef(null);
-  const storyArtwork = useRef(null);
+  const filmProgress = useRef(null);
   const imageDialog = useRef(null);
   const [preview, setPreview] = useState(null);
   const navigated = useRef(false);
   const chapter = chapters[selected];
   const reading = chapter?.id === readingChapter;
   const next = chapters[selected + 1];
+  const page = useRef(null);
+  const rail = useRef(null);
+  const glyphBases = useRef([]);
+  const animating = useRef(false);
+  const [instantCover, setInstantCover] = useState(false);
+
+  const railTiles = () => [...(rail.current?.querySelectorAll(".chapter-tile") ?? [])];
+
+  // Scale a card's stage so its letter fills ~76% of the card height (or ~84% of its width, whichever is smaller),
+  // centred, with the bar pinned to the card bottom.
+  function fitTile(tile, index, width, height) {
+    const base = glyphBases.current[index];
+    if (!base) return;
+    const stageWidth = document.documentElement.clientWidth;
+    const stageHeight = window.innerHeight;
+    const scale = Math.min(height * .76 / base.height, width * .84 / base.width);
+    const x = (width - base.width * scale) / 2 - base.left - width * .02;
+    const y = (height - base.height * scale) / 2 - base.top + height * .015;
+    const bar = tile.querySelector(".ov-bar");
+    const margin = parseFloat(getComputedStyle(bar).paddingLeft) || 0;
+    tile.querySelector(".ov-glyph").style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    bar.style.transform = `translateY(${height - stageHeight}px)`;
+    tile.querySelector(".ov-divider").style.transform = `scaleX(${Math.max(0, width - margin * 2) / Math.max(1, stageWidth - margin * 2)})`;
+    tile.querySelector(".ov-next").style.transform = `translateX(${width - stageWidth}px)`;
+  }
+
+  function openStageParts(tile) {
+    for (const selector of [".ov-glyph", ".ov-bar", ".ov-divider", ".ov-next"]) {
+      tile.querySelector(selector).style.transform = selector === ".ov-glyph" ? "translate(0px, 0px) scale(1)" : "none";
+    }
+  }
+
+  function setStageTransitions(tile, value) {
+    for (const selector of [".ov-glyph", ".ov-bar", ".ov-divider", ".ov-next"]) {
+      tile.querySelector(selector).style.transition = value;
+    }
+  }
+
+  // Measure each letter at full-screen size, then fit every card to its current size.
+  function measureTiles() {
+    const tiles = railTiles();
+    if (!tiles.length || animating.current) return;
+    tiles.forEach((tile, index) => {
+      setStageTransitions(tile, "none");
+      const glyph = tile.querySelector(".ov-glyph");
+      glyph.style.transform = "none";
+      const stage = tile.querySelector(".ov-stage").getBoundingClientRect();
+      const box = glyph.getBoundingClientRect();
+      glyphBases.current[index] = { left: box.left - stage.left, top: box.top - stage.top, width: box.width, height: box.height };
+    });
+    tiles.forEach((tile, index) => {
+      const { width, height } = tile.getBoundingClientRect();
+      fitTile(tile, index, width, height);
+    });
+    tiles[0].offsetWidth;
+    tiles.forEach((tile) => setStageTransitions(tile, ""));
+  }
+
+  // Hover: the card widens until its letter fits, turns black, and the others share the remaining width.
+  function hoverTile(active) {
+    if (animating.current || !desktopMotion() || !rail.current) return;
+    const tiles = railTiles();
+    const style = getComputedStyle(rail.current);
+    const gap = parseFloat(style.columnGap) || 0;
+    const inner = rail.current.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - gap * (tiles.length - 1);
+    const height = tiles[0].getBoundingClientRect().height;
+    let grow = 1;
+    if (active >= 0 && glyphBases.current[active]) {
+      const base = glyphBases.current[active];
+      const needed = base.width * (height * .76 / base.height) / (1 - 2 * .02);
+      grow = needed >= inner ? 3 : Math.min(3, Math.max(1.6, needed * (tiles.length - 1) / (inner - needed)));
+    }
+    const total = active >= 0 ? grow + tiles.length - 1 : tiles.length;
+    tiles.forEach((tile, index) => {
+      const share = index === active ? grow : 1;
+      tile.style.flexGrow = share;
+      tile.classList.toggle("is-hovered", index === active);
+      fitTile(tile, index, inner * share / total, height);
+    });
+  }
+
+  function pinTiles(tiles, rects, active) {
+    tiles.forEach((tile, index) => {
+      const rect = rects[index];
+      Object.assign(tile.style, {
+        position: "fixed", top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+        margin: "0", zIndex: index === active ? "30" : "20", animation: "none",
+      });
+    });
+  }
+
+  // Click: the card grows to fill the screen while the other cards slide off either side.
+  async function expandTile(index) {
+    const tiles = railTiles();
+    const tile = tiles[index];
+    animating.current = true;
+    const rects = tiles.map((item) => item.getBoundingClientRect());
+    const rect = rects[index];
+    const width = document.documentElement.clientWidth;
+    const height = window.innerHeight;
+    const options = { duration: OV_OPEN_MS, easing: OV_EASE, fill: "forwards" };
+    pinTiles(tiles, rects, index);
+    page.current.classList.add("is-expanding");
+    tile.classList.add("is-open");
+    tile.classList.remove("is-hovered");
+    setStageTransitions(tile, `transform ${OV_OPEN_MS}ms ${OV_EASE}`);
+    openStageParts(tile);
+    const runs = [
+      tile.animate([
+        { top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderRadius: ".5rem", backgroundColor: getComputedStyle(tile).backgroundColor },
+        { top: "0px", left: "0px", width: `${width}px`, height: `${height}px`, borderRadius: "0px", backgroundColor: "#000" },
+      ], options),
+      ...tiles.map((item, position) => position === index ? null : item.animate([
+        { transform: "none" },
+        { transform: `translateX(${position < index ? -rect.left : width - rect.right}px)` },
+      ], options)).filter(Boolean),
+    ];
+    await Promise.all(runs.map((run) => run.finished)).catch(() => {});
+    window.scrollTo(0, 0);
+    flushSync(() => {
+      setInstantCover(true);
+      setSelected(index);
+      setReadingChapter(null);
+    });
+    page.current?.classList.remove("is-expanding");
+    animating.current = false;
+  }
+
+  // Exit: the cover shrinks back into its card and the other cards slide back in.
+  async function collapseCover(from) {
+    flushSync(() => {
+      setInstantCover(false);
+      setSelected(-1);
+      setReadingChapter(null);
+    });
+    const tiles = railTiles();
+    const tile = tiles[from];
+    if (!tile) return;
+    measureTiles();
+    animating.current = true;
+    const rects = tiles.map((item) => item.getBoundingClientRect());
+    const rect = rects[from];
+    const width = document.documentElement.clientWidth;
+    const height = window.innerHeight;
+    pinTiles(tiles, rects, from);
+    page.current.classList.add("is-expanding");
+    setStageTransitions(tile, "none");
+    tile.classList.add("is-open", "is-instant");
+    openStageParts(tile);
+    tile.offsetWidth;
+    tile.classList.remove("is-open", "is-instant");
+    setStageTransitions(tile, `transform ${OV_OPEN_MS}ms ${OV_EASE}`);
+    fitTile(tile, from, rect.width, rect.height);
+    const options = { duration: OV_OPEN_MS, easing: OV_EASE };
+    const runs = [
+      tile.animate([
+        { top: "0px", left: "0px", width: `${width}px`, height: `${height}px`, borderRadius: "0px", backgroundColor: "#000" },
+        { top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`, borderRadius: ".5rem", backgroundColor: getComputedStyle(tile).backgroundColor },
+      ], options),
+      ...tiles.map((item, position) => position === from ? null : item.animate([
+        { transform: `translateX(${position < from ? -rect.left : width - rect.right}px)` },
+        { transform: "none" },
+      ], options)).filter(Boolean),
+    ];
+    setTimeout(() => page.current?.classList.remove("is-expanding"), OV_OPEN_MS * .55);
+    await Promise.all(runs.map((run) => run.finished)).catch(() => {});
+    tiles.forEach((item) => {
+      for (const property of ["position", "top", "left", "width", "height", "margin", "z-index"]) item.style.removeProperty(property);
+    });
+    animating.current = false;
+    measureTiles();
+    heading.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    const root = document.documentElement;
+    let frame = 0;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        root.style.setProperty("--stage-w", `${root.clientWidth}px`);
+        root.style.setProperty("--stage-h", `${window.innerHeight}px`);
+        measureTiles();
+      });
+    };
+    sync();
+    document.fonts?.ready.then(sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", sync);
+    };
+  }, [selected]);
+
+  useEffect(() => {
+    if (!chapter) return;
+    const onKey = (event) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) collapse(event);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  function collapse(event) {
+    if (animating.current) return;
+    if (!desktopMotion()) {
+      navigate(event, -1);
+      return;
+    }
+    event.preventDefault();
+    window.history.pushState(null, "", indexHref);
+    navigated.current = true;
+    collapseCover(selected);
+  }
 
   useEffect(() => {
     const syncChapter = () => {
       setSelected(chapterFromLocation());
       setReadingChapter(null);
+      setInstantCover(false);
     };
     syncChapter();
     window.addEventListener("popstate", syncChapter);
@@ -98,18 +345,23 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
   function navigate(event, index) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (animating.current) return;
     navigated.current = true;
     window.history.pushState(null, "", index < 0 ? indexHref : `#${chapters[index].id}`);
     const openChapter = () => {
       window.scrollTo(0, 0);
+      setInstantCover(false);
       setSelected(index);
       setReadingChapter(null);
     };
     const tile = event.currentTarget;
-    if (tile.classList.contains("chapter-tile") && document.startViewTransition &&
+    const fromTile = tile?.classList?.contains("chapter-tile");
+    if (fromTile && desktopMotion()) {
+      expandTile(index);
+    } else if (fromTile && document.startViewTransition &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       tile.style.viewTransitionName = "chapter-cover";
-      tile.querySelector(".chapter-letter").style.viewTransitionName = "chapter-letter";
+      tile.querySelector(".ov-glyph").style.viewTransitionName = "chapter-letter";
       document.startViewTransition(() => flushSync(openChapter));
     } else {
       openChapter();
@@ -117,20 +369,21 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
     if (index === selected) heading.current?.focus({ preventScroll: true });
   }
 
+  function moveTileFocus(event) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    const tiles = [...event.currentTarget.querySelectorAll(".chapter-tile")];
+    const current = tiles.indexOf(document.activeElement);
+    if (current < 0) return;
+    event.preventDefault();
+    const target = tiles[(current + step + tiles.length) % tiles.length];
+    target.focus();
+    target.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  }
+
   function openImage(src, title) {
     flushSync(() => setPreview({ src, title }));
     imageDialog.current.showModal();
-  }
-
-  function moveStory(direction) {
-    const panel = storyPanel.current;
-    if (!panel) return;
-    stopStoryWheel.current?.();
-    const current = Math.round(panel.scrollLeft / panel.clientWidth);
-    panel.scrollTo({
-      left: (current + direction) * panel.clientWidth,
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
   }
 
   useEffect(() => {
@@ -141,254 +394,254 @@ export default function ChapterExplorer({ indexHref = "/explore", showFooter = t
     if (reading) storyPanel.current?.focus({ preventScroll: true });
   }, [reading]);
 
+  // Film strip: the wheel glides the story sideways with easing (no snapping), scenes play in as they
+  // reach the screen, lead frames drift against the motion, and a thin line shows how far along you are.
   useEffect(() => {
-    const panel = storyPanel.current;
-    const artwork = storyArtwork.current;
-    if (!panel || !artwork) return;
-    const frames = [...artwork.children];
-    const sections = [...panel.querySelectorAll("[data-frame]")];
-    const positionLabel = storyPosition.current;
-    let current = frames[0];
-    let requested = current;
-    let scrollFrame = 0;
-    let transition;
-    function updateArtwork() {
-      scrollFrame = 0;
-      const page = Math.round(panel.scrollLeft / panel.clientWidth);
-      const count = Math.round(panel.scrollWidth / panel.clientWidth);
-      const label = `${chapterNumber(page)} / ${chapterNumber(count - 1)}`;
-      if (positionLabel.textContent !== label) positionLabel.textContent = label;
-      const probe = panel.getBoundingClientRect().left + panel.clientWidth * .48;
-      const activeSection = Math.max(0, sections.findLastIndex((item) => item.getBoundingClientRect().left <= probe));
-      const section = sections[activeSection];
-      if (activeSection !== primedSection) {
-        primedSection = activeSection;
-        sections.slice(activeSection, activeSection + 3).forEach((item) => {
-          item.querySelectorAll('img[loading="lazy"]').forEach((image) => { image.loading = "eager"; });
-        });
-      }
-      const incoming = frames[Number(section.dataset.frame)];
-      if (incoming === requested) return;
-      requested = incoming;
-      incoming.decode().then(() => {
-        if (requested !== incoming || !panel.isConnected || current === incoming) return;
-        transition?.cancel();
-        const previous = current;
-        previous.classList.replace("is-current", "is-outgoing");
-        incoming.classList.remove("is-outgoing");
-        incoming.classList.add("is-current");
-        current = incoming;
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          transition = incoming.animate(
-            [{ opacity: 0, transform: "scale(1.025)" }, { opacity: 1, transform: "scale(1)" }],
-            { duration: 550, easing: "cubic-bezier(.22,.65,.31,1)" }
-          );
-          transition.onfinish = () => previous.classList.remove("is-outgoing");
-        } else {
-          previous.classList.remove("is-outgoing");
-        }
-        frames.forEach((image) => {
-          if (image !== previous && image !== current) image.classList.remove("is-outgoing");
-        });
-      }).catch(() => {});
+    const track = storyPanel.current;
+    const progress = filmProgress.current;
+    if (!track || !progress) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const sideways = () => matchMedia("(min-width: 768px)").matches;
+    const drifting = [...track.querySelectorAll(".scene-frame img")];
+    const acts = [...track.querySelectorAll(".scene-card")];
+    const ticks = progress.parentElement.querySelectorAll(".film-tick");
+    let actStarts = [];
+    // Where each act begins, as a share of the reel, so the timeline markers sit under their act.
+    function measureActs() {
+      const across = sideways();
+      const max = Math.max(1, across ? track.scrollWidth - track.clientWidth : track.scrollHeight - track.clientHeight);
+      actStarts = acts.map((card) => {
+        const scene = card.closest(".scene");
+        const start = across ? scene.offsetLeft - track.clientWidth * .15 : scene.offsetTop - track.clientHeight * .2;
+        return Math.min(1, Math.max(0, start / max));
+      });
+      ticks.forEach((tick, index) => {
+        const at = actStarts[index] ?? 0;
+        tick.style.left = `${at * 100}%`;
+        // Keep the preview card on screen near either end of the timeline.
+        tick.dataset.edge = at < .12 ? "start" : at > .88 ? "end" : "";
+      });
     }
-    function scheduleArtwork() {
-      if (!scrollFrame) scrollFrame = requestAnimationFrame(updateArtwork);
-    }
-    let primedSection = -1;
-    let wheelFrame = 0;
-    let lastWheelFrame;
-    let settleTimer;
-    let gestureStart;
-    let target;
-    function driveWheel(now) {
-      const elapsed = lastWheelFrame === undefined ? 16.7 : Math.min(45, now - lastWheelFrame);
-      lastWheelFrame = now;
-      const distance = target - panel.scrollLeft;
-      const step = distance * (1 - Math.exp(-elapsed / 112));
-      if (Math.abs(distance) < 2) {
-        panel.scrollLeft = target;
-        wheelFrame = 0;
-        lastWheelFrame = undefined;
-      } else {
-        panel.scrollLeft += Math.sign(distance) * Math.max(1, Math.abs(step));
-        wheelFrame = requestAnimationFrame(driveWheel);
+    let target = track.scrollLeft;
+    let glideFrame = 0;
+    let paintFrame = 0;
+    function paint() {
+      paintFrame = 0;
+      const across = sideways();
+      const max = across ? track.scrollWidth - track.clientWidth : track.scrollHeight - track.clientHeight;
+      const position = across ? track.scrollLeft : track.scrollTop;
+      const share = max > 0 ? position / max : 0;
+      progress.style.transform = `scaleX(${share})`;
+      const current = actStarts.findLastIndex((start) => start <= share + .001);
+      ticks.forEach((tick, index) => tick.classList.toggle("is-passed", index <= current));
+      track.parentElement.classList.toggle("has-started", position > 40);
+      if (reduce || !across) return;
+      const width = track.clientWidth;
+      for (const image of drifting) {
+        const box = image.parentElement.getBoundingClientRect();
+        if (box.right < -200 || box.left > width + 200) continue;
+        image.style.translate = `${((box.left + box.width / 2 - width / 2) / width) * -9}% 0`;
       }
     }
-    function stopWheel() {
-      cancelAnimationFrame(wheelFrame);
-      clearTimeout(settleTimer);
-      wheelFrame = 0;
-      lastWheelFrame = undefined;
-      gestureStart = undefined;
+    const schedulePaint = () => { if (!paintFrame) paintFrame = requestAnimationFrame(paint); };
+    const remeasure = () => { measureActs(); schedulePaint(); };
+    function jumpToAct(event) {
+      const index = [...ticks].indexOf(event.currentTarget);
+      const scene = acts[index]?.closest(".scene");
+      if (!scene) return;
+      if (sideways()) glide(scene.offsetLeft - track.clientWidth * .08 - track.scrollLeft);
+      else track.scrollTo({ top: scene.offsetTop - 80, behavior: reduce ? "instant" : "smooth" });
+    }
+    ticks.forEach((tick) => tick.addEventListener("click", jumpToAct));
+    const layout = new ResizeObserver(remeasure);
+    layout.observe(track);
+    track.querySelectorAll("img").forEach((image) => { if (!image.complete) image.addEventListener("load", remeasure, { once: true }); });
+    function step() {
+      const distance = target - track.scrollLeft;
+      if (Math.abs(distance) < .5) {
+        track.scrollLeft = target;
+        glideFrame = 0;
+        return;
+      }
+      track.scrollLeft += distance * .085;
+      glideFrame = requestAnimationFrame(step);
+    }
+    function glide(delta) {
+      const max = track.scrollWidth - track.clientWidth;
+      target = Math.max(0, Math.min(max, (glideFrame ? target : track.scrollLeft) + delta));
+      if (reduce) {
+        track.scrollLeft = target;
+      } else if (!glideFrame) {
+        glideFrame = requestAnimationFrame(step);
+      }
+    }
+    function stopGlide() {
+      cancelAnimationFrame(glideFrame);
+      glideFrame = 0;
     }
     function onWheel(event) {
-      if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
-        stopWheel();
+      if (!sideways() || event.ctrlKey) return;
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        stopGlide();
         return;
       }
       event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? panel.clientWidth : 1;
-      const start = wheelFrame ? target : panel.scrollLeft;
-      target = Math.max(0, Math.min(panel.scrollWidth - panel.clientWidth, start + event.deltaY * unit));
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        panel.scrollLeft = target;
+      if (track.scrollLeft <= 0 && !glideFrame && event.deltaY < -30) {
+        setReadingChapter(null);
         return;
       }
-      gestureStart ??= Math.round(start / panel.clientWidth);
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(() => {
-        const travel = target / panel.clientWidth - gestureStart;
-        const steps = Math.abs(travel) >= .22 ? Math.sign(travel) * Math.max(1, Math.round(Math.abs(travel))) : 0;
-        target = (gestureStart + steps) * panel.clientWidth;
-        gestureStart = undefined;
-        if (!wheelFrame) wheelFrame = requestAnimationFrame(driveWheel);
-      }, 150);
-      if (!wheelFrame) wheelFrame = requestAnimationFrame(driveWheel);
+      const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? track.clientWidth : 1;
+      glide(event.deltaY * unit * 1.15);
     }
-    panel.addEventListener("scroll", scheduleArtwork, { passive: true });
-    panel.addEventListener("wheel", onWheel, { passive: false });
-    panel.addEventListener("pointerdown", stopWheel, { passive: true });
-    stopStoryWheel.current = stopWheel;
-    const layout = new ResizeObserver(scheduleArtwork);
-    layout.observe(panel);
-    sections.forEach((section) => layout.observe(section));
+    function onKey(event) {
+      if (!sideways()) return;
+      const page = track.clientWidth * .6;
+      const moves = { ArrowRight: page, ArrowDown: page, PageDown: page, " ": page, ArrowLeft: -page, ArrowUp: -page, PageUp: -page, Home: -Infinity, End: Infinity };
+      if (!(event.key in moves) || event.target.closest?.("a, button") && event.key === " ") return;
+      event.preventDefault();
+      const move = moves[event.key];
+      glide(Number.isFinite(move) ? move : Math.sign(move) * track.scrollWidth);
+    }
+    const reveal = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-in");
+          reveal.unobserve(entry.target);
+        }
+      }
+    }, { root: track, threshold: .15 });
+    track.querySelectorAll(".scene-copy, .scene-card, .scene-frame, .scene-still, .scene-logos, .scene-end").forEach((item) => reveal.observe(item));
+    track.addEventListener("wheel", onWheel, { passive: false });
+    track.addEventListener("keydown", onKey);
+    track.addEventListener("scroll", schedulePaint, { passive: true });
+    track.addEventListener("pointerdown", stopGlide, { passive: true });
+    window.addEventListener("resize", schedulePaint);
+    measureActs();
+    paint();
     return () => {
-      requested = null;
-      cancelAnimationFrame(scrollFrame);
-      stopWheel();
-      stopStoryWheel.current = null;
-      transition?.cancel();
+      stopGlide();
+      cancelAnimationFrame(paintFrame);
+      reveal.disconnect();
+      track.removeEventListener("wheel", onWheel);
+      track.removeEventListener("keydown", onKey);
+      track.removeEventListener("scroll", schedulePaint);
+      track.removeEventListener("pointerdown", stopGlide);
+      window.removeEventListener("resize", schedulePaint);
+      ticks.forEach((tick) => tick.removeEventListener("click", jumpToAct));
       layout.disconnect();
-      panel.removeEventListener("scroll", scheduleArtwork);
-      panel.removeEventListener("wheel", onWheel);
-      panel.removeEventListener("pointerdown", stopWheel);
     };
   }, [chapter]);
 
   return (
-    <div className={`explore-page${chapter && !reading ? " is-chapter-cover" : ""}`}>
+    <div ref={page} className={`explore-page${chapter ? " is-chapter-cover" : ""}`}>
       <SiteHeader backLink={chapter
-        ? <a className="site-header-back" href={indexHref} onClick={(event) => navigate(event, -1)}>← Chapter index</a>
-        : <Link className="site-header-back" href="/work">Campaign gallery ↗</Link>} />
+        ? <a className="site-header-back" href={indexHref} onClick={collapse}>← Chapter index</a>
+        : <Link className="site-header-back" href="/">Campaign gallery ↗</Link>} />
 
       <main>
         {chapter ? (
           <div className="chapter-open" key={chapter.id}>
             <div className={`chapter-entry-track${reading ? " is-reading" : ""}`}>
-            <section className="chapter-hero" inert={reading} aria-labelledby="chapter-title">
-              <img className="chapter-cover-art" src={chapter.image} alt="" />
-              <div className="chapter-hero-media" aria-hidden="true">
-                <span className="chapter-cover-letter" data-wide={chapter.mark.length > 1 ? "" : undefined}>{chapter.mark}</span>
-              </div>
-              <div className="chapter-hero-copy">
-                <span className="chapter-kicker">Chapter {chapterNumber(selected)} / 03</span>
-                <h1 id="chapter-title" tabIndex={-1} ref={heading}>{chapter.title}</h1>
-                <p>{chapter.description}</p>
-                <button type="button" className="chapter-cta" onClick={() => setReadingChapter(chapter.id)}>Read the chapter <span aria-hidden="true">→</span></button>
-              </div>
-              <div className="chapter-cover-credit" aria-hidden="true">
-                <span>{chapterNumber(selected)} / 03</span><span>{chapter.title}</span><span>Cultre Boat</span>
-              </div>
+            <section className={`chapter-hero ov-cover${instantCover ? " is-instant" : ""}`} inert={reading} aria-labelledby="chapter-title"
+              onWheel={(event) => { if (event.deltaY > 24 && !reading) setReadingChapter(chapter.id); }}
+              onTouchStart={(event) => { swipeStart.current = event.touches[0].clientY; }}
+              onTouchEnd={(event) => {
+                // A swipe up on a phone rolls the film, like the scroll wheel on desktop.
+                const travel = swipeStart.current - event.changedTouches[0].clientY;
+                swipeStart.current = null;
+                if (travel > 60 && !reading) setReadingChapter(chapter.id);
+              }}>
+              <img className="ov-photo" src={chapter.cover} alt="" />
+              <CoverStage chapter={chapter} index={selected} hero headingRef={heading} onRead={() => setReadingChapter(chapter.id)} />
+              <a className="ov-exit" href={indexHref} onClick={collapse}><span aria-hidden="true">←</span> Exit chapter</a>
             </section>
-            <div className="chapter-story-spread" id="chapter-story" inert={!reading}>
-              <figure className="chapter-story-image">
-                <div className="chapter-story-frames" ref={storyArtwork}>
-                  <img className="is-current" src={chapter.image} alt={chapter.title + " portfolio"} />
-                  {chapter.work.map(({ image, title, imageAlt, logos }) => <img key={title} className={logos ? "chapter-logo-frame" : undefined} src={image} alt={imageAlt ?? title} loading="lazy" />)}
-                </div>
-                <figcaption><span>{chapterNumber(selected)} / 03</span><strong>{chapter.title}</strong></figcaption>
-              </figure>
-              <div className="chapter-story-side">
-              <div className="chapter-story-scroll" ref={storyPanel} tabIndex={0} role="region" aria-label={`${chapter.title} horizontal story and selected work`}>
-                <section className="chapter-editorial" data-frame={0} aria-labelledby="chapter-headline">
-                  <div>
-                    <span className="chapter-section-number">01 / Introduction</span>
+            <div className={`film${reading ? " is-playing" : ""}`} id="chapter-story" inert={!reading}>
+              <div className="film-track" ref={storyPanel} tabIndex={0} role="region" aria-label={`${chapter.title}: the story`}>
+                <section className="scene scene-open" aria-labelledby="chapter-headline">
+                  <div className="scene-copy">
+                    <span className="scene-kicker">Chapter {chapterNumber(selected)} · {chapter.title}</span>
                     <h2 id="chapter-headline">{chapter.headline}</h2>
                     <p>{chapter.narrative}</p>
-                    <p className="chapter-story-topics">{chapter.intro}</p>
+                    <p className="scene-topics">{chapter.intro}</p>
                     <a href={chapter.href}>Explore the full {chapter.title} portfolio ↗</a>
                   </div>
+                  <figure className="scene-frame scene-frame-wide"><img src={chapter.image} alt="" /></figure>
                 </section>
-                <section className="chapter-work" aria-labelledby="selected-projects">
-                  <h2 id="selected-projects" className="visually-hidden">{chapter.id === "social" ? "Projects by category" : "Portfolio"}</h2>
-                  <div className="chapter-work-grid">
-                    {chapter.work.map(({ title, image, imageAlt, images, copy, film, logos }, index) => (
-                      <article key={title} className={logos ? "chapter-logo-work" : undefined}>
-                        <div className="chapter-project-intro" data-frame={index + 1}>
-                          <header className="chapter-panel-heading">
-                            <span className="chapter-section-number">Portfolio / {chapterNumber(index)}</span>
-                            <h3>{title}</h3>
-                            {copy && <p>{copy}</p>}
-                            {film && <a href={film} target="_blank" rel="noreferrer">Watch film ↗</a>}
-                          </header>
-                          <figure className="chapter-project-lead">
-                            <img src={image} alt={imageAlt ?? title} width="560" height="640" loading="lazy" />
-                            {imageAlt && <figcaption>{imageAlt}</figcaption>}
-                          </figure>
+                {chapter.work.map(({ title, image, imageAlt, images = [], copy, film, logos }, index) => {
+                  const stills = images.filter(([src]) => src);
+                  const names = images.filter(([src]) => !src);
+                  return (
+                    <section className="scene" key={title} aria-labelledby={`act-${chapter.id}-${index}`}>
+                      <div className="scene-card">
+                        <span className="scene-kicker">Act {chapterNumber(index)}</span>
+                        <h3 id={`act-${chapter.id}-${index}`}>{title}</h3>
+                        {copy && <p>{copy}</p>}
+                        {film && <a href={film} target="_blank" rel="noreferrer">Watch the film ↗</a>}
+                      </div>
+                      <figure className={`scene-frame${logos ? " scene-frame-logo" : ""}`}>
+                        <img src={image} alt={imageAlt ?? title} loading="lazy" />
+                        <figcaption className="scene-subtitle">{imageAlt ?? title}</figcaption>
+                      </figure>
+                      {logos ? (
+                        <div className="scene-logos">
+                          {stills.map(([src, label], logoIndex) => (
+                            <button type="button" className="scene-logo" key={label} style={{ "--n": logoIndex }} onClick={() => openImage(src, label)} aria-label={`Enlarge ${label}`}>
+                              <img src={src} alt="" loading="lazy" />
+                            </button>
+                          ))}
                         </div>
-                        {images?.length > 0 && (
-                          <>
-                            {imagePages(images.filter(([src]) => src)).map((page, pageIndex) => (
-                              <div className="chapter-project-page" data-frame={index + 1} key={pageIndex}>
-                                <header className="chapter-panel-heading">
-                                  <span className="chapter-section-number">Gallery / {chapterNumber(pageIndex)}</span>
-                                  <h4>{title}</h4>
-                                </header>
-                                <div className={`chapter-project-images${logos ? "" : " portfolio-image-wall"}`}>
-                              {page.map(([src, label], position) => (
-                                <button type="button" className="portfolio-image" key={label} onClick={() => openImage(src, label)} aria-label={`Enlarge ${label}`}>
-                                  <span className="portfolio-image-caption"><span>{label}</span><span aria-hidden="true">{chapterNumber(pageIndex * 3 + position)}</span></span>
-                                  <img src={src} alt="" width="360" height="420" loading="lazy" />
-                                </button>
-                              ))}
-                                </div>
-                              </div>
-                            ))}
-                            {images.some(([src]) => !src) && (
-                              <ul className="portfolio-project-names" data-frame={index + 1}>
-                                {images.filter(([src]) => !src).map(([, label]) => <li key={label}>{label}</li>)}
-                              </ul>
-                            )}
-                          </>
-                        )}
-                      </article>
-                    ))}
-                  </div>
+                      ) : stills.map(([src, label]) => (
+                        <button type="button" className="scene-still" key={label} onClick={() => openImage(src, label)} aria-label={`Enlarge ${label}`}>
+                          <img src={src} alt="" loading="lazy" />
+                          <span className="scene-subtitle">{label}</span>
+                        </button>
+                      ))}
+                      {names.length > 0 && <ul className="scene-names">{names.map(([, label]) => <li key={label}>{label}</li>)}</ul>}
+                    </section>
+                  );
+                })}
+                <section className="scene scene-end" aria-label="End of chapter">
+                  {next ? (
+                    <a href={`#${next.id}`} onClick={(event) => navigate(event, selected + 1)}><span className="scene-kicker">Up next</span><strong>{next.title}</strong><span aria-hidden="true">→</span></a>
+                  ) : (
+                    <a href={indexHref} onClick={collapse}><span className="scene-kicker">The end</span><strong>All chapters</strong><span aria-hidden="true">↗</span></a>
+                  )}
                 </section>
-                {next ? (
-                  <a className="chapter-next" href={`#${next.id}`} onClick={(event) => navigate(event, selected + 1)}><span>Next chapter</span><strong>{next.title}</strong><span aria-hidden="true">→</span></a>
-                ) : (
-                  <a className="chapter-next" href={indexHref} onClick={(event) => navigate(event, -1)}><span>All chapters</span><strong>Back to the index</strong><span aria-hidden="true">↗</span></a>
-                )}
               </div>
-              <div className="chapter-story-controls" aria-label="Story panel controls">
-                <span className="chapter-story-position" ref={storyPosition} aria-label="Story panel position" />
-                <button type="button" aria-label="Previous story panel" onClick={() => moveStory(-1)}>←</button>
-                <button type="button" aria-label="Next story panel" onClick={() => moveStory(1)}>→</button>
+              <div className="film-progress" aria-hidden="true">
+                <span className="film-progress-fill" ref={filmProgress} />
+                {chapter.work.map(({ title, image }, index) => (
+                  <button type="button" className="film-tick" key={title} tabIndex={-1}>
+                    <span className="film-tick-card">
+                      <img src={image} alt="" loading="lazy" />
+                      <span className="film-tick-label"><span>Act {chapterNumber(index)}</span>{title}</span>
+                    </span>
+                  </button>
+                ))}
               </div>
-              </div>
+              <p className="film-hint" aria-hidden="true">Scroll to play</p>
             </div>
             </div>
           </div>
         ) : (
           <div className="chapter-index">
             <div className="explore-intro">
-              <div className="studio-intro-copy">
-                <h1 tabIndex={-1} ref={heading}>Cultre Boat</h1>
-                <p>A New Delhi creative studio shaping how brands look, speak, and show up in culture.</p>
-              </div>
+              <h1 className="visually-hidden" tabIndex={-1} ref={heading}>Cultre Boat</h1>
+              <p className="ov-lede">A New Delhi creative studio shaping how brands look, speak, and show up in culture.</p>
             </div>
-            <nav className="chapter-rail" aria-label="Explore chapters">
-              {chapters.map(({ id, title, mark, image, description }, index) => (
-                <a className="chapter-tile" key={id} href={`#${id}`} onClick={(event) => navigate(event, index)}>
-                  <img src={image} alt="" />
-                  <span className="chapter-preview">{description}</span>
-                  <span className="chapter-letter" aria-hidden="true">{mark}</span>
-                  <span className="chapter-label"><span>{chapterNumber(index)}</span><strong>{title}</strong><span aria-hidden="true">↗</span></span>
+            <nav className="chapter-rail" ref={rail} aria-label="Explore chapters" onKeyDown={moveTileFocus} onPointerLeave={() => hoverTile(-1)}>
+              {chapters.map((item, index) => (
+                <a className="chapter-tile" key={item.id} href={`#${item.id}`} style={{ "--i": index }}
+                  aria-label={`Open chapter ${chapterNumber(index)}: ${item.title}. ${item.description}`}
+                  onClick={(event) => navigate(event, index)}
+                  onPointerEnter={() => hoverTile(index)} onFocus={() => hoverTile(index)}>
+                  <span className="ov-tag" aria-hidden="true"><span className="ov-tag-icon">↗</span><span className="ov-tag-text"><span>{item.description}</span></span></span>
+                  <img className="ov-photo" src={item.cover} alt="" draggable={false} />
+                  <CoverStage chapter={item} index={index} />
                 </a>
               ))}
             </nav>
+            <p className="chapter-hint" aria-hidden="true"><span>← →</span> Move · Click to expand</p>
           </div>
         )}
       </main>
